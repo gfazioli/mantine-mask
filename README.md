@@ -46,6 +46,12 @@ It requires **Mantine 9.x** and **React 19**.
 >
 > → [Demo and Documentation](https://gfazioli.github.io/mantine-mask/) → [More Mantine Components](https://mantine-extensions.vercel.app/)
 
+## Video tutorial
+
+[![Add a spotlight to your page | Mantine Extensions Tutorial 30](https://i.ytimg.com/vi/ZIbdsW0cFck/maxresdefault.jpg)](https://www.youtube.com/watch?v=ZIbdsW0cFck)
+
+**Add a spotlight to your page** (2:12): install Mask, put the map of 1840 over the map of today, show the old one only in a light that follows the pointer or a finger, set its size with maskRadius and its edge with maskFeather, add a switch that shows the whole map, and stop the light from gliding for people who ask for less motion. More in the [Mantine Extensions Tutorials](https://www.youtube.com/playlist?list=PLdYqZHmBU1Bk) playlist.
+
 ## Installation
 
 ```sh
