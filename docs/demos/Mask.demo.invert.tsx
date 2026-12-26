@@ -27,7 +27,7 @@ function Demo() {
 const code = `
 import { useState } from 'react';
 import { Mask } from '@gfazioli/mantine-mask';
-import { Image } from '@mantine/core';
+import { Image, Stack, Switch, Text } from '@mantine/core';
 
 function Demo() {
   const [bg, setBg] = useState(false);

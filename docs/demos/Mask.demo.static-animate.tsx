@@ -64,7 +64,7 @@ function Demo() {
 const code = `
 import { useState } from 'react';
 import { Mask } from '@gfazioli/mantine-mask';
-import { Button, Group, Image, Stack, Text } from '@mantine/core';
+import { Button, Group, Image, Slider, Stack, Text } from '@mantine/core';
 
 function Demo() {
   const [position, setPosition] = useState({ x: 25, y: 35 });
