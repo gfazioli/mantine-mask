@@ -13,18 +13,22 @@ import {
   type MantineRadius,
   type StyleProp,
 } from '@mantine/core';
-import { useMergedRef } from '@mantine/hooks';
+import { useIsomorphicEffect, useReducedMotion } from '@mantine/hooks';
 import React, { CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
 import {
   clampValue,
+  FADE_LAYER,
+  fadeMask,
   generateSmoothedLinearGradient,
   generateSmoothedRadialGradient,
   getLinearCenterPercent,
+  isFocusVisible,
   normalizeFeather,
   parseAngleDegrees,
 } from './lib';
 import { MaskGroup, useMaskGroupContext } from './MaskGroup';
 import { MaskMediaVariables } from './MaskMediaVariables';
+import { useGlide, type MaskPoint } from './use-glide';
 import classes from './Mask.module.css';
 
 /** Available mask variants */
@@ -58,7 +62,7 @@ export interface MaskProps extends BoxProps, StylesApiProps<MaskFactory> {
   withCursorMask?: boolean;
 
   /**
-   * Track cursor position on the entire document instead of only inside the component.
+   * Track the pointer, or a finger, on the entire document instead of only inside the component.
    * When enabled, `clampToBounds` and `clampPadding` are ignored.
    * @default false
    */
@@ -87,7 +91,7 @@ export interface MaskProps extends BoxProps, StylesApiProps<MaskFactory> {
   /** Opacity of the masked content (0 to 1). @default 1 */
   maskOpacity?: number;
 
-  /** Easing factor for cursor-follow mask animation (0 to 1). Lower values result in slower easing. @default 0.12 */
+  /** Share of the distance the mask covers in 1/60 of a second (0 to 1): the lower, the slower. The glide lasts the same at any refresh rate. @default 0.12 */
   easing?: number;
 
   /** Radius of the mask. Accepts numbers (px) or any CSS length unit. Supports responsive object. @default 240 */
@@ -120,14 +124,11 @@ export interface MaskProps extends BoxProps, StylesApiProps<MaskFactory> {
   /** Recenter the mask when children change. @default false */
   recenterOnChildrenChange?: boolean;
 
-  /** Controls when the cursor mask is active. When set to anything other than 'always',
-   * the component maintains a Box wrapper even when inactive to handle activation events.
-   * @default 'always'
-   */
+  /** Controls when the cursor mask is active. @default 'always' */
   activation?: MaskActivation;
 
   /** Controlled active state. When provided, it overrides `activation`.
-   * When false, only children are rendered without the mask effect (a Box wrapper is kept if activation !== 'always').
+   * When false, the mask is removed; the root element stays, with its children and their state.
    */
   active?: boolean;
 
@@ -138,14 +139,16 @@ export interface MaskProps extends BoxProps, StylesApiProps<MaskFactory> {
    * Cursor mask animation.
    * - `lerp`: animate following cursor using `easing`
    * - `none`: follow cursor instantly
+   *
+   * With `prefers-reduced-motion: reduce` the mask never glides, whatever the value.
    * @default 'lerp'
    */
   animation?: MaskAnimation;
 
   /**
-   * CSS transition applied to the mask when `active` changes.
-   * Accepts any valid CSS transition value (e.g. `'opacity 300ms ease'`).
-   * When set, the mask fades in/out instead of appearing/disappearing instantly.
+   * CSS transition applied to the mask when `active` changes, written for `opacity`
+   * (e.g. `'opacity 300ms ease'`). When set, the mask fades in/out instead of
+   * appearing/disappearing instantly, except with `prefers-reduced-motion: reduce`.
    */
   maskTransition?: string;
 
@@ -294,26 +297,27 @@ export const Mask = factory<MaskFactory>((_props) => {
   const maskRadiusXBase = getBaseValue(maskRadiusX);
   const maskRadiusYBase = getBaseValue(maskRadiusY);
 
-  const containerRef = useRef<HTMLDivElement>(null);
-  const mergedRef = useMergedRef(containerRef, ref);
+  const maskRef = useRef<HTMLDivElement>(null);
+  const [maskSize, setMaskSize] = useState({ width: 0, height: 0 });
 
-  const containerSizeRef = useRef({ width: 0, height: 0 });
+  const reduceMotion = useReducedMotion();
+  const glides = animation === 'lerp' && !reduceMotion;
 
-  const [cursorPosition, setCursorPosition] = useState({ x: 0, y: 0 });
-  const [smoothPosition, setSmoothPosition] = useState({ x: 0, y: 0 });
-
-  const initialStaticX = maskX ?? 50;
-  const initialStaticY = maskY ?? 50;
-  const [staticSmoothPosition, setStaticSmoothPosition] = useState({
-    x: initialStaticX,
-    y: initialStaticY,
+  // The light, in px of the masked content; `null` is the middle, wherever that is,
+  // until something moves it: CSS centers it, on the server and at any size.
+  const light = useGlide<MaskPoint | null>(null, {
+    easing: easing!,
+    animate: glides,
+    rest: 0.25,
   });
-  const staticTargetRef = useRef({ x: initialStaticX, y: initialStaticY });
+  // The static mask, in percentages.
+  const spot = useGlide<MaskPoint>(
+    { x: maskX ?? 50, y: maskY ?? 50 },
+    { easing: easing!, animate: glides, rest: 0.005 }
+  );
 
   const [uncontrolledActive, setUncontrolledActive] = useState(activation === 'always');
   const isActive = active ?? (activation === 'always' ? true : uncontrolledActive);
-
-  staticTargetRef.current = { x: maskX ?? 50, y: maskY ?? 50 };
 
   useEffect(() => {
     if (activation === 'always') {
@@ -331,143 +335,80 @@ export const Mask = factory<MaskFactory>((_props) => {
     onActiveChange?.(nextActive);
   };
 
+  const { glideTo: glideLight, jumpTo: jumpLight, targetRef: lightTargetRef } = light;
+  const { glideTo: glideSpot } = spot;
+
   useEffect(() => {
-    const node = containerRef.current;
-    if (!node) {
-      return;
+    glideSpot({ x: maskX ?? 50, y: maskY ?? 50 });
+  }, [glideSpot, maskX, maskY]);
+
+  // A mask turned on by its owner starts from the middle.
+  const wasActiveRef = useRef(active);
+  useIsomorphicEffect(() => {
+    if (active && wasActiveRef.current === false) {
+      jumpLight(null);
     }
+    wasActiveRef.current = active;
+  }, [active, jumpLight]);
 
-    const rect = node.getBoundingClientRect();
-    containerSizeRef.current = { width: rect.width, height: rect.height };
+  const fadeRef = useRef<Animation | null>(null);
+  const wasMaskedRef = useRef(isActive);
+  useIsomorphicEffect(() => {
+    if (wasMaskedRef.current !== isActive && maskTransition && maskRef.current) {
+      fadeRef.current = fadeMask(maskRef.current, isActive, fadeRef.current);
+    }
+    wasMaskedRef.current = isActive;
+  }, [isActive]);
 
-    const centerX = rect.width / 2;
-    const centerY = rect.height / 2;
-    setCursorPosition({ x: centerX, y: centerY });
-    setSmoothPosition({ x: centerX, y: centerY });
-  }, []);
-
-  useEffect(() => {
-    if (!recenterOnResize) {
+  // Only the linear band and `onPositionChange` need the size in JavaScript.
+  const needsSize = variant === 'linear' || (!!withCursorMask && !!onPositionChange);
+  useIsomorphicEffect(() => {
+    const node = maskRef.current;
+    if (!needsSize || !node) {
       return undefined;
     }
 
-    const node = containerRef.current;
-    if (!node) {
-      return undefined;
-    }
+    const measure = () => {
+      const { width, height } = node.getBoundingClientRect();
+      setMaskSize((prev) =>
+        prev.width === width && prev.height === height ? prev : { width, height }
+      );
+    };
 
-    const observer = new ResizeObserver(() => {
-      const rect = node.getBoundingClientRect();
-      containerSizeRef.current = { width: rect.width, height: rect.height };
-      const centerX = rect.width / 2;
-      const centerY = rect.height / 2;
-      setCursorPosition({ x: centerX, y: centerY });
-      setSmoothPosition({ x: centerX, y: centerY });
-    });
-
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [recenterOnResize, active]);
+  }, [needsSize]);
 
   useEffect(() => {
-    if (!recenterOnChildrenChange) {
+    const node = maskRef.current;
+    if (!recenterOnResize || !node) {
       return undefined;
     }
 
-    const node = containerRef.current;
-    if (!node) {
+    const observer = new ResizeObserver(() => jumpLight(null));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [recenterOnResize, jumpLight]);
+
+  useEffect(() => {
+    const node = maskRef.current;
+    if (!recenterOnChildrenChange || !node) {
       return undefined;
     }
 
-    let frame = 0;
-    const recenter = () => {
-      const rect = node.getBoundingClientRect();
-      containerSizeRef.current = { width: rect.width, height: rect.height };
-      const centerX = rect.width / 2;
-      const centerY = rect.height / 2;
-      setCursorPosition({ x: centerX, y: centerY });
-      setSmoothPosition({ x: centerX, y: centerY });
-    };
-
-    const observer = new MutationObserver(() => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(recenter);
-    });
-
+    const observer = new MutationObserver(() => jumpLight(null));
     observer.observe(node, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [recenterOnChildrenChange, jumpLight]);
 
-    return () => {
-      cancelAnimationFrame(frame);
-      observer.disconnect();
-    };
-  }, [recenterOnChildrenChange, active]);
-
-  useEffect(() => {
-    if (!withCursorMask || !isActive || animation !== 'lerp') {
-      return undefined;
-    }
-
-    let animationFrame = 0;
-    const animate = () => {
-      setSmoothPosition((prev) => {
-        const dx = cursorPosition.x - prev.x;
-        const dy = cursorPosition.y - prev.y;
-
-        const nextX = Math.round(prev.x + dx * (easing ?? 0.15));
-        const nextY = Math.round(prev.y + dy * (easing ?? 0.15));
-
-        if (nextX === prev.x && nextY === prev.y) {
-          return prev;
-        }
-
-        return {
-          x: nextX,
-          y: nextY,
-        };
-      });
-      animationFrame = requestAnimationFrame(animate);
-    };
-
-    animationFrame = requestAnimationFrame(animate);
-    return () => cancelAnimationFrame(animationFrame);
-  }, [animation, cursorPosition.x, cursorPosition.y, easing, isActive, withCursorMask]);
-
-  useEffect(() => {
-    if (withCursorMask || animation !== 'none') {
-      return;
-    }
-
-    setStaticSmoothPosition({ x: staticTargetRef.current.x, y: staticTargetRef.current.y });
-  }, [animation, maskX, maskY, withCursorMask]);
-
-  useEffect(() => {
-    if (withCursorMask || !isActive || animation !== 'lerp') {
-      return undefined;
-    }
-
-    let animationFrame = 0;
-
-    const animate = () => {
-      setStaticSmoothPosition((prev) => {
-        const dx = staticTargetRef.current.x - prev.x;
-        const dy = staticTargetRef.current.y - prev.y;
-
-        const nextX = Number((prev.x + dx * (easing ?? 0.15)).toFixed(3));
-        const nextY = Number((prev.y + dy * (easing ?? 0.15)).toFixed(3));
-
-        if (nextX === prev.x && nextY === prev.y) {
-          return prev;
-        }
-
-        return { x: nextX, y: nextY };
-      });
-
-      animationFrame = requestAnimationFrame(animate);
-    };
-
-    animationFrame = requestAnimationFrame(animate);
-    return () => cancelAnimationFrame(animationFrame);
-  }, [animation, easing, isActive, maskX, maskY, withCursorMask]);
+  const moved = light.point !== null;
+  const measured = maskSize.width > 0;
+  const lightX = light.point ? light.point.x : maskSize.width / 2;
+  const lightY = light.point ? light.point.y : maskSize.height / 2;
+  const spotX = glides ? spot.point.x : (maskX ?? 50);
+  const spotY = glides ? spot.point.y : (maskY ?? 50);
 
   // Notify position changes
   useEffect(() => {
@@ -475,44 +416,26 @@ export const Mask = factory<MaskFactory>((_props) => {
       return;
     }
 
-    if (withCursorMask) {
-      onPositionChange({ x: smoothPosition.x, y: smoothPosition.y });
-    } else {
-      onPositionChange({
-        x: animation === 'lerp' ? staticSmoothPosition.x : (maskX ?? 50),
-        y: animation === 'lerp' ? staticSmoothPosition.y : (maskY ?? 50),
-      });
+    if (!withCursorMask) {
+      onPositionChange({ x: spotX, y: spotY });
+    } else if (moved || measured) {
+      onPositionChange({ x: lightX, y: lightY });
     }
-  }, [
-    onPositionChange,
-    smoothPosition.x,
-    smoothPosition.y,
-    staticSmoothPosition.x,
-    staticSmoothPosition.y,
-    withCursorMask,
-    animation,
-    maskX,
-    maskY,
-  ]);
+  }, [onPositionChange, withCursorMask, moved, measured, lightX, lightY, spotX, spotY]);
 
-  const applyNextPosition = (next: { x: number; y: number }) => {
-    if (animation === 'none') {
-      setCursorPosition(next);
-      setSmoothPosition(next);
-    } else {
-      setCursorPosition(next);
-    }
-  };
+  /** Sends the light to a point of the masked content. */
+  const moveLight = useCallback(
+    (rect: DOMRect, x: number, y: number) =>
+      glideLight({ x, y }, { x: rect.width / 2, y: rect.height / 2 }),
+    [glideLight]
+  );
 
   const updateFromClientPoint = useCallback(
     (clientX: number, clientY: number) => {
-      const node = containerRef.current;
-      if (!node) {
+      const rect = maskRef.current?.getBoundingClientRect();
+      if (!rect) {
         return;
       }
-
-      const rect = node.getBoundingClientRect();
-      containerSizeRef.current = { width: rect.width, height: rect.height };
 
       const rawX = clientX - rect.left + (cursorOffsetX ?? 0);
       const rawY = clientY - rect.top + (cursorOffsetY ?? 0);
@@ -520,7 +443,7 @@ export const Mask = factory<MaskFactory>((_props) => {
       const shouldClamp = clampToBounds && !trackPointerOnDocument;
 
       if (!shouldClamp) {
-        applyNextPosition({ x: rawX, y: rawY });
+        moveLight(rect, rawX, rawY);
         return;
       }
 
@@ -546,13 +469,9 @@ export const Mask = factory<MaskFactory>((_props) => {
       const minY = radiusYForClamp + padding;
       const maxY = rect.height - radiusYForClamp - padding;
 
-      applyNextPosition({
-        x: clampValue(rawX, minX, maxX),
-        y: clampValue(rawY, minY, maxY),
-      });
+      moveLight(rect, clampValue(rawX, minX, maxX), clampValue(rawY, minY, maxY));
     },
     [
-      animation,
       clampToBounds,
       clampPadding,
       cursorOffsetX,
@@ -560,6 +479,7 @@ export const Mask = factory<MaskFactory>((_props) => {
       maskRadiusBase,
       maskRadiusXBase,
       maskRadiusYBase,
+      moveLight,
       trackPointerOnDocument,
     ]
   );
@@ -569,12 +489,20 @@ export const Mask = factory<MaskFactory>((_props) => {
       return undefined;
     }
 
-    const handleMouseMove = (event: MouseEvent) => {
+    const handlePointer = (event: PointerEvent) =>
       updateFromClientPoint(event.clientX, event.clientY);
-    };
+    // A finger that scrolls the page sends no more pointer events, touch events only.
+    const handleTouchMove = (event: TouchEvent) =>
+      updateFromClientPoint(event.touches[0].clientX, event.touches[0].clientY);
 
-    document.addEventListener('mousemove', handleMouseMove);
-    return () => document.removeEventListener('mousemove', handleMouseMove);
+    document.addEventListener('pointerdown', handlePointer);
+    document.addEventListener('pointermove', handlePointer);
+    document.addEventListener('touchmove', handleTouchMove, { passive: true });
+    return () => {
+      document.removeEventListener('pointerdown', handlePointer);
+      document.removeEventListener('pointermove', handlePointer);
+      document.removeEventListener('touchmove', handleTouchMove);
+    };
   }, [trackPointerOnDocument, updateFromClientPoint, withCursorMask]);
 
   // Consume group context position when inside a Mask.Group
@@ -595,16 +523,30 @@ export const Mask = factory<MaskFactory>((_props) => {
     updateFromClientPoint,
   ]);
 
-  const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (trackPointerOnDocument) {
+  const followPoint = ({ clientX, clientY }: { clientX: number; clientY: number }) => {
+    if (withCursorMask && isActive && !trackPointerOnDocument) {
+      updateFromClientPoint(clientX, clientY);
+    }
+  };
+
+  /** Keyboard focus takes the light with it: what has the focus must be seen. */
+  const lightFocusedElement = (element: HTMLElement) => {
+    // The hole of an inverted mask would hide the element instead.
+    if (!withCursorMask || invertMask || !maskRef.current?.contains(element)) {
       return;
     }
 
-    if (!withCursorMask || !isActive) {
-      return;
-    }
+    const rect = maskRef.current.getBoundingClientRect();
+    const box = element.getBoundingClientRect();
+    const left = box.left - rect.left;
+    const top = box.top - rect.top;
+    // A field focused by a click is already under the light.
+    const at = lightTargetRef.current ?? { x: rect.width / 2, y: rect.height / 2 };
+    const lit = at.x >= left && at.x <= left + box.width && at.y >= top && at.y <= top + box.height;
 
-    updateFromClientPoint(event.clientX, event.clientY);
+    if (!lit && isFocusVisible(element)) {
+      moveLight(rect, left + box.width / 2, top + box.height / 2);
+    }
   };
 
   const handlePointerEnter = () => {
@@ -619,7 +561,10 @@ export const Mask = factory<MaskFactory>((_props) => {
     }
   };
 
-  const handleFocus = () => {
+  const handleFocus = (event: React.FocusEvent<HTMLDivElement>) => {
+    // Next frame: the browser scrolls to the element after this event.
+    const element = event.target;
+    requestAnimationFrame(() => lightFocusedElement(element));
     if (activation === 'focus') {
       setActive(true);
     }
@@ -640,40 +585,25 @@ export const Mask = factory<MaskFactory>((_props) => {
           ? maskAngle.trim()
           : `${maskAngle.trim()}deg`
         : '90deg';
-  const { width: containerWidth, height: containerHeight } = containerSizeRef.current;
 
-  const linearPoint = withCursorMask
-    ? { x: smoothPosition.x, y: smoothPosition.y }
-    : {
-        x: (containerWidth * (animation === 'lerp' ? staticSmoothPosition.x : (maskX ?? 50))) / 100,
-        y:
-          (containerHeight * (animation === 'lerp' ? staticSmoothPosition.y : (maskY ?? 50))) / 100,
-      };
-  const linearCenter = getLinearCenterPercent(
-    linearPoint.x,
-    linearPoint.y,
-    containerWidth,
-    containerHeight,
-    angleDegrees
-  );
+  // The middle of the content is the middle of the band's axis at any angle.
+  const linearCenter =
+    withCursorMask && !moved
+      ? 50
+      : getLinearCenterPercent(
+          withCursorMask ? lightX : (maskSize.width * spotX) / 100,
+          withCursorMask ? lightY : (maskSize.height * spotY) / 100,
+          maskSize.width,
+          maskSize.height,
+          angleDegrees
+        );
 
-  const maskVariables: CSSProperties = withCursorMask
-    ? ({
-        '--mask-x': `${smoothPosition.x}px`,
-        '--mask-y': `${smoothPosition.y}px`,
-      } as CSSProperties)
-    : ({
-        '--mask-x': `${animation === 'lerp' ? staticSmoothPosition.x : maskX}%`,
-        '--mask-y': `${animation === 'lerp' ? staticSmoothPosition.y : maskY}%`,
-      } as CSSProperties);
+  const positionX = !withCursorMask ? `${spotX}%` : moved ? `${lightX}px` : '50%';
+  const positionY = !withCursorMask ? `${spotY}%` : moved ? `${lightY}px` : '50%';
 
-  // When activation is not 'always', we need the Box container to handle events
-  const needsContainer = activation !== 'always';
   const hasTransition = !!maskTransition;
-
-  const transitionStyle: CSSProperties | undefined = hasTransition
-    ? ({ '--mask-transition': maskTransition } as CSSProperties)
-    : undefined;
+  // An inactive mask is `mask-image: none`; one that fades keeps its layers, opaque.
+  const hasGradient = isActive || hasTransition;
 
   // Compute smoothed gradient when maskSmoothing is enabled
   const hasFeather = maskFeather !== undefined;
@@ -696,14 +626,7 @@ export const Mask = factory<MaskFactory>((_props) => {
 
   let smoothingStyle: CSSProperties | undefined;
 
-  if (maskSmoothing) {
-    const xPos = withCursorMask
-      ? `${smoothPosition.x}px`
-      : `${animation === 'lerp' ? staticSmoothPosition.x : maskX}%`;
-    const yPos = withCursorMask
-      ? `${smoothPosition.y}px`
-      : `${animation === 'lerp' ? staticSmoothPosition.y : maskY}%`;
-
+  if (maskSmoothing && hasGradient) {
     let gradientValue: string;
 
     if (variant === 'linear') {
@@ -723,12 +646,16 @@ export const Mask = factory<MaskFactory>((_props) => {
         shape: 'ellipse',
         radiusX: maskRadiusXBaseRem,
         radiusY: maskRadiusYBaseRem,
-        x: xPos,
-        y: yPos,
+        x: positionX,
+        y: positionY,
         start: computedStart,
         end: computedEnd,
         invert: !!invertMask,
       });
+    }
+
+    if (hasTransition) {
+      gradientValue += `, ${FADE_LAYER}`;
     }
 
     smoothingStyle = {
@@ -739,56 +666,56 @@ export const Mask = factory<MaskFactory>((_props) => {
 
   const maskContent = (
     <div
+      ref={maskRef}
       {...getStyles('mask', {
         style: {
           '--mask-angle': angleValue,
           '--mask-linear-center': `${linearCenter}%`,
-          ...maskVariables,
-          ...transitionStyle,
+          '--mask-linear-start': computedStart / 100,
+          '--mask-linear-end': computedEnd / 100,
+          '--mask-x': positionX,
+          '--mask-y': positionY,
+          '--mask-transition': maskTransition,
+          // `active={false}` shows the content as it is.
+          ...(active === false && activation === 'always' ? { '--mask-opacity': 1 } : null),
           ...smoothingStyle,
         },
       })}
       data-variant={!maskSmoothing ? variant : undefined}
       data-invert={!maskSmoothing ? invertMask : undefined}
       data-active={isActive ? undefined : false}
+      data-fade={hasTransition || undefined}
     >
       {children}
     </div>
   );
 
-  // Always render maskContent when needsContainer to keep DOM structure stable (no layout shift).
-  // The mask effect is controlled via data-active and CSS opacity.
-  const shouldRenderMask = isActive || hasTransition || needsContainer;
-
-  if (shouldRenderMask) {
-    return (
-      <>
-        <MaskMediaVariables
-          maskRadius={maskRadius}
-          maskRadiusX={maskRadiusX}
-          maskRadiusY={maskRadiusY}
-          selector={`.${responsiveClassName}`}
-        />
-        <Box
-          ref={mergedRef}
-          {...getStyles('root', { className: responsiveClassName })}
-          data-with-cursor={withCursorMask}
-          onPointerMove={handlePointerMove}
-          onPointerEnter={handlePointerEnter}
-          onPointerLeave={handlePointerLeave}
-          onFocus={handleFocus}
-          onBlur={handleBlur}
-          tabIndex={activation === 'focus' ? (tabIndex ?? 0) : tabIndex}
-          {...others}
-        >
-          {maskContent}
-        </Box>
-      </>
-    );
-  }
-
-  // activation='always' but active controlled to false, just return children
-  return children ? <>{children}</> : null;
+  return (
+    <>
+      <MaskMediaVariables
+        maskRadius={maskRadius}
+        maskRadiusX={maskRadiusX}
+        maskRadiusY={maskRadiusY}
+        selector={`.${responsiveClassName}`}
+      />
+      <Box
+        ref={ref}
+        {...getStyles('root', { className: responsiveClassName })}
+        data-with-cursor={withCursorMask}
+        onPointerDown={followPoint}
+        onPointerMove={followPoint}
+        onTouchMove={(event) => followPoint(event.touches[0])}
+        onPointerEnter={handlePointerEnter}
+        onPointerLeave={handlePointerLeave}
+        onFocus={handleFocus}
+        onBlur={handleBlur}
+        tabIndex={activation === 'focus' ? (tabIndex ?? 0) : tabIndex}
+        {...others}
+      >
+        {maskContent}
+      </Box>
+    </>
+  );
 });
 
 Mask.classes = classes;

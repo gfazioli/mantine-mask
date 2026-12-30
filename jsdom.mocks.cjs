@@ -24,3 +24,19 @@ class ResizeObserver {
 }
 
 window.ResizeObserver = ResizeObserver;
+
+// jsdom has neither: a pointer event is a mouse event with a pointer type.
+window.PointerEvent = class PointerEvent extends window.MouseEvent {
+  constructor(type, init = {}) {
+    super(type, init);
+    this.pointerId = init.pointerId ?? 1;
+    this.pointerType = init.pointerType ?? 'mouse';
+  }
+};
+
+window.DOMRect = class DOMRect {
+  constructor(x = 0, y = 0, width = 0, height = 0) {
+    Object.assign(this, { x, y, width, height });
+    Object.assign(this, { left: x, top: y, right: x + width, bottom: y + height });
+  }
+};

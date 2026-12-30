@@ -109,29 +109,17 @@ describe('Mask', () => {
     expect(onActiveChange).toHaveBeenCalledWith(false);
   });
 
-  it('tracks mouse position on document when enabled', () => {
+  it('tracks the pointer on the document when enabled', () => {
     const { container } = render(
       <Mask withCursorMask trackPointerOnDocument animation="none">
         <div>content</div>
       </Mask>
     );
 
-    const root = container.querySelector('[data-with-cursor]') as HTMLElement;
     const mask = container.querySelector('[data-variant]') as HTMLElement;
+    mask.getBoundingClientRect = () => new DOMRect(100, 200, 300, 400);
 
-    root.getBoundingClientRect = jest.fn(
-      () =>
-        ({
-          left: 100,
-          top: 200,
-          width: 300,
-          height: 400,
-          right: 400,
-          bottom: 600,
-        }) as unknown as DOMRect
-    );
-
-    fireEvent.mouseMove(document, { clientX: 150, clientY: 260 });
+    fireEvent.pointerMove(document, { clientX: 150, clientY: 260 });
 
     expect(mask.style.getPropertyValue('--mask-x')).toBe('50px');
     expect(mask.style.getPropertyValue('--mask-y')).toBe('60px');
@@ -151,23 +139,11 @@ describe('Mask', () => {
       </Mask>
     );
 
-    const root = container.querySelector('[data-with-cursor]') as HTMLElement;
     const mask = container.querySelector('[data-variant]') as HTMLElement;
-
-    root.getBoundingClientRect = jest.fn(
-      () =>
-        ({
-          left: 0,
-          top: 0,
-          width: 300,
-          height: 300,
-          right: 300,
-          bottom: 300,
-        }) as unknown as DOMRect
-    );
+    mask.getBoundingClientRect = () => new DOMRect(0, 0, 300, 300);
 
     // If clamping were applied, x=10 would become >= (radius + padding) = 120.
-    fireEvent.mouseMove(document, { clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(document, { clientX: 10, clientY: 10 });
 
     expect(mask.style.getPropertyValue('--mask-x')).toBe('10px');
     expect(mask.style.getPropertyValue('--mask-y')).toBe('10px');
@@ -235,19 +211,6 @@ describe('Mask', () => {
     expect(container.querySelector('[data-variant]')).toBeTruthy();
   });
 
-  it('returns only children when active={false} and activation="always"', () => {
-    const { container } = render(
-      <Mask active={false}>
-        <div data-testid="child">content</div>
-      </Mask>
-    );
-
-    // No root box or mask wrapper, just children
-    expect(container.querySelector('[data-with-cursor]')).toBeFalsy();
-    expect(container.querySelector('[data-variant]')).toBeFalsy();
-    expect(container.textContent).toContain('content');
-  });
-
   it('applies maskFeather=0 as hard edge (start=end=100)', () => {
     const { container } = render(
       <Mask maskFeather={0}>
@@ -296,22 +259,10 @@ describe('Mask', () => {
       </Mask>
     );
 
-    const root = container.querySelector('[data-with-cursor]') as HTMLElement;
     const mask = container.querySelector('[data-variant]') as HTMLElement;
+    mask.getBoundingClientRect = () => new DOMRect(0, 0, 300, 300);
 
-    root.getBoundingClientRect = jest.fn(
-      () =>
-        ({
-          left: 0,
-          top: 0,
-          width: 300,
-          height: 300,
-          right: 300,
-          bottom: 300,
-        }) as unknown as DOMRect
-    );
-
-    fireEvent.mouseMove(document, { clientX: 50, clientY: 50 });
+    fireEvent.pointerMove(document, { clientX: 50, clientY: 50 });
 
     expect(mask.style.getPropertyValue('--mask-x')).toBe('60px');
     expect(mask.style.getPropertyValue('--mask-y')).toBe('70px');
@@ -355,20 +306,10 @@ describe('Mask', () => {
       </Mask>
     );
 
-    const root = container.querySelector('[data-with-cursor]') as HTMLElement;
-    root.getBoundingClientRect = jest.fn(
-      () =>
-        ({
-          left: 0,
-          top: 0,
-          width: 300,
-          height: 300,
-          right: 300,
-          bottom: 300,
-        }) as unknown as DOMRect
-    );
+    const mask = container.querySelector('[data-variant]') as HTMLElement;
+    mask.getBoundingClientRect = () => new DOMRect(0, 0, 300, 300);
 
-    fireEvent.mouseMove(document, { clientX: 100, clientY: 150 });
+    fireEvent.pointerMove(document, { clientX: 100, clientY: 150 });
 
     expect(onPositionChange).toHaveBeenCalledWith({ x: 100, y: 150 });
   });

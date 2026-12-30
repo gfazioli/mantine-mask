@@ -51,14 +51,14 @@ export const MaskGroup = factory<MaskGroupFactory>((_props) => {
   const [pointerInside, setPointerInside] = useState(false);
   const rafRef = useRef(0);
 
-  const handlePointerMove = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+  const follow = useCallback(({ clientX, clientY }: { clientX: number; clientY: number }) => {
     cancelAnimationFrame(rafRef.current);
-    rafRef.current = requestAnimationFrame(() => {
-      setPosition({ clientX: event.clientX, clientY: event.clientY });
-    });
+    rafRef.current = requestAnimationFrame(() => setPosition({ clientX, clientY }));
   }, []);
 
-  const handlePointerEnter = useCallback(() => {
+  // With the position of the entry: the masks move as soon as the pointer is inside.
+  const handlePointerEnter = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    setPosition({ clientX: event.clientX, clientY: event.clientY });
     setPointerInside(true);
   }, []);
 
@@ -70,7 +70,9 @@ export const MaskGroup = factory<MaskGroupFactory>((_props) => {
     <MaskGroupContext.Provider value={{ ...position, pointerInside }}>
       <Box
         {...getStyles('root')}
-        onPointerMove={handlePointerMove}
+        onPointerDown={follow}
+        onPointerMove={follow}
+        onTouchMove={(event) => follow(event.touches[0])}
         onPointerEnter={handlePointerEnter}
         onPointerLeave={handlePointerLeave}
         {...others}
