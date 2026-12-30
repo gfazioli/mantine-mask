@@ -346,6 +346,8 @@ describe('Mask', () => {
     const maskImage = mask.style.getPropertyValue('mask-image');
     expect(maskImage).toContain('radial-gradient');
     expect(maskImage).toContain('rgba');
+    // The variables carry the responsive radius
+    expect(maskImage).toContain('var(--mask-radial-radius-x)');
   });
 
   it('applies smoothed linear gradient when maskSmoothing with linear variant', () => {

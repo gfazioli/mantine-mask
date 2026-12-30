@@ -283,7 +283,7 @@ This works great with activation modes like `hover` or `pointer`.
 A mask hides from the eye only. What it covers stays in the page: it can be reached with Tab, clicked, found by a
 search and read by a screen reader.
 
-- **Focus**: with `withCursorMask`, when the keyboard focus reaches an element in the dark the spotlight goes to it, and follows
+- **Focus**: with `withCursorMask`, the spotlight goes to the element that the keyboard focus reaches, and follows
   the pointer again as soon as it moves. With `invertMask` the spotlight stays where it is, since its hole would hide the element.
 - **Reduced motion**: with `prefers-reduced-motion: reduce` the mask neither glides nor fades, even with an explicit
   `animation="lerp"` or `maskTransition`.

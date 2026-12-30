@@ -87,7 +87,7 @@ The `activation` prop controls when the mask effect is visible:
 Supports controlled mode via `active` prop + `onActiveChange` callback. The root and the mask div are always rendered: an inactive mask is `data-active="false"`, and the children keep their state.
 
 ### Mask transition
-A mask image cannot be interpolated. Every mask image has a plain layer (`FADE_LAYER`) added to its gradient, of opacity `--mask-outside` (a registered property: 0 masked, 1 not), and `fadeMask()` animates it with `element.animate`, reading the timing from the computed `transition`. Not with a CSS transition of the property: WebKit computes it right and paints the end value at once.
+A mask image cannot be interpolated. The mask image has a plain layer (`FADE_LAYER`) added to its gradient, of opacity `--mask-outside` (a registered property: 0 masked, 1 not), and `fadeMask()` animates it with `element.animate`, reading the timing from the computed `transition`. Not with a CSS transition of the property: WebKit computes it right and paints the end value at once.
 
 ### Position tracking
 `onPositionChange` callback receives `{ x, y }` whenever the spotlight position changes. Pixel values for cursor mode, percentages for static mode.
