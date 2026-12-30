@@ -331,6 +331,18 @@ describe('Mask', () => {
     expect(container.querySelectorAll('[data-variant]').length).toBe(2);
   });
 
+  it('keeps a radius of its own on one axis at the breakpoints of the common one', () => {
+    const { container } = render(
+      <Mask maskRadius={{ base: 80, md: 200 }} maskRadiusX={40}>
+        content
+      </Mask>
+    );
+    const css = [...container.querySelectorAll('style')].map((tag) => tag.innerHTML).join('');
+    const media = css.slice(css.lastIndexOf('@media'));
+    expect(media).toContain('--mask-radial-radius-y');
+    expect(media).not.toContain('--mask-radial-radius-x');
+  });
+
   it('applies smoothed gradient inline style when maskSmoothing is enabled', () => {
     const { container } = render(
       <Mask maskSmoothing maskRadius={200} maskTransparencyStart={50}>
@@ -347,7 +359,7 @@ describe('Mask', () => {
     expect(maskImage).toContain('radial-gradient');
     expect(maskImage).toContain('rgba');
     // The variables carry the responsive radius
-    expect(maskImage).toContain('var(--mask-radial-radius-x)');
+    expect(maskImage).toContain('var(--mask-radial-radius-x, 15rem)');
   });
 
   it('applies smoothed linear gradient when maskSmoothing with linear variant', () => {

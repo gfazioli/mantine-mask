@@ -291,7 +291,10 @@ describe('Mask light: touch', () => {
     fireEvent.pointerCancel(root, { pointerType: 'touch' });
     fireEvent.pointerLeave(root, { pointerType: 'touch' });
     expect(mask).not.toHaveAttribute('data-active');
-    fireEvent.touchEnd(root);
+    // One finger of two
+    fireEvent.touchEnd(root, { touches: [{ ...point(200, 100), target: root }] });
+    expect(mask).not.toHaveAttribute('data-active');
+    fireEvent.touchEnd(root, { touches: [] });
     expect(mask).toHaveAttribute('data-active', 'false');
     expect(onActiveChange.mock.calls).toEqual([[true], [false]]);
 
@@ -321,7 +324,7 @@ describe('Mask light: touch', () => {
     fireEvent.touchMove(group, { touches: [point(200, 90)] });
     runFrames(1);
     expect(mask.style.getPropertyValue('--mask-x')).toBe('200px');
-    fireEvent.touchEnd(group);
+    fireEvent.touchEnd(group, { touches: [] });
     fireEvent.touchMove(group, { touches: [point(300, 90)] });
     runFrames(1);
     expect(mask.style.getPropertyValue('--mask-x')).toBe('200px');
@@ -393,6 +396,59 @@ describe('Mask light: focus', () => {
     fireEvent.pointerDown(root, point(415, 270));
     focus('far', container);
     expect(at()).toEqual(['415px', '210px']);
+  });
+
+  it('stays at its offset when the element is focused by a finger already lifted', () => {
+    const { at, root, container } = setup({
+      withCursorMask: true,
+      animation: 'none',
+      cursorOffsetY: -60,
+      children: link,
+    });
+    fireEvent.pointerEnter(root, { pointerType: 'touch', ...point(415, 270) });
+    fireEvent.pointerDown(root, { pointerType: 'touch', ...point(415, 270) });
+    fireEvent.pointerLeave(root, { pointerType: 'touch' });
+    focus('far', container);
+    expect(at()).toEqual(['415px', '210px']);
+  });
+
+  it('comes back to an element with a pointer at rest on it', () => {
+    const { at, root, container } = setup({
+      withCursorMask: true,
+      animation: 'none',
+      children: link,
+    });
+    fireEvent.pointerEnter(root, point(400, 265));
+    fireEvent.pointerDown(root, point(400, 265));
+    focus('far', container);
+    expect(at()).toEqual(['400px', '265px']);
+    focus('middle', container);
+    expect(at()).toEqual(['250px', '150px']);
+    focus('far', container);
+    expect(at()).toEqual(['415px', '270px']);
+  });
+
+  it('goes to the focused element of a mask turned on in a group with the pointer inside', () => {
+    let turnOn = () => {};
+    function Owner() {
+      const [active, setActive] = useState(false);
+      turnOn = () => act(() => setActive(true));
+      return (
+        <MantineProvider>
+          <Mask.Group>
+            <Mask withCursorMask animation="none" active={active}>
+              {link}
+            </Mask>
+          </Mask.Group>
+        </MantineProvider>
+      );
+    }
+    const { container } = render(<Owner />);
+    const mask = container.querySelector('.mantine-Mask-mask') as HTMLElement;
+    focus('far', container);
+    fireEvent.pointerEnter(container.querySelector('.mantine-MaskGroup-root')!, point(60, 70));
+    turnOn();
+    expect(mask.style.getPropertyValue('--mask-x')).toBe('415px');
   });
 
   it('goes to the element that has the focus when the mask is turned on', () => {
