@@ -8,6 +8,7 @@ import {
   type Factory,
 } from '@mantine/core';
 import React, { useCallback, useRef, useState } from 'react';
+import { usePointerInside } from '../use-pointer-inside';
 import { MaskGroupContext } from './MaskGroup.context';
 import classes from './MaskGroup.module.css';
 
@@ -56,25 +57,23 @@ export const MaskGroup = factory<MaskGroupFactory>((_props) => {
     rafRef.current = requestAnimationFrame(() => setPosition({ clientX, clientY }));
   }, []);
 
-  // With the position of the entry: the masks move as soon as the pointer is inside.
-  const handlePointerEnter = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
-    setPosition({ clientX: event.clientX, clientY: event.clientY });
-    setPointerInside(true);
-  }, []);
-
-  const handlePointerLeave = useCallback(() => {
-    setPointerInside(false);
-  }, []);
+  const { handlers } = usePointerInside({
+    // With the position of the entry: the masks move as soon as the pointer is inside.
+    onEnter: (point) => {
+      setPosition(point);
+      setPointerInside(true);
+    },
+    onLeave: () => setPointerInside(false),
+  });
 
   return (
     <MaskGroupContext.Provider value={{ ...position, pointerInside }}>
       <Box
         {...getStyles('root')}
+        {...handlers}
         onPointerDown={follow}
         onPointerMove={follow}
         onTouchMove={(event) => follow(event.touches[0])}
-        onPointerEnter={handlePointerEnter}
-        onPointerLeave={handlePointerLeave}
         {...others}
       >
         {children}

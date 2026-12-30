@@ -29,6 +29,7 @@ import {
 import { MaskGroup, useMaskGroupContext } from './MaskGroup';
 import { MaskMediaVariables } from './MaskMediaVariables';
 import { useGlide, type MaskPoint } from './use-glide';
+import { usePointerInside, type ClientPoint } from './use-pointer-inside';
 import classes from './Mask.module.css';
 
 /** Available mask variants */
@@ -342,15 +343,6 @@ export const Mask = factory<MaskFactory>((_props) => {
     glideSpot({ x: maskX ?? 50, y: maskY ?? 50 });
   }, [glideSpot, maskX, maskY]);
 
-  // A mask turned on by its owner starts from the middle.
-  const wasActiveRef = useRef(active);
-  useIsomorphicEffect(() => {
-    if (active && wasActiveRef.current === false) {
-      jumpLight(null);
-    }
-    wasActiveRef.current = active;
-  }, [active, jumpLight]);
-
   const fadeRef = useRef<Animation | null>(null);
   const wasMaskedRef = useRef(isActive);
   useIsomorphicEffect(() => {
@@ -523,16 +515,32 @@ export const Mask = factory<MaskFactory>((_props) => {
     updateFromClientPoint,
   ]);
 
-  const followPoint = ({ clientX, clientY }: { clientX: number; clientY: number }) => {
-    if (withCursorMask && isActive && !trackPointerOnDocument) {
+  const { insideRef, handlers: insideHandlers } = usePointerInside({
+    onEnter: () => {
+      if (activation === 'hover' || activation === 'pointer') {
+        setActive(true);
+      }
+    },
+    onLeave: () => {
+      if (activation === 'hover' || activation === 'pointer') {
+        setActive(false);
+      }
+    },
+  });
+
+  const followPoint = ({ clientX, clientY }: ClientPoint, follow: boolean) => {
+    if (insideRef.current) {
+      insideRef.current = { clientX, clientY };
+    }
+    if (follow && withCursorMask && !trackPointerOnDocument) {
       updateFromClientPoint(clientX, clientY);
     }
   };
 
   /** Keyboard focus takes the light with it: what has the focus must be seen. */
-  const lightFocusedElement = (element: HTMLElement) => {
+  const lightFocusedElement = (element: Element | null) => {
     // The hole of an inverted mask would hide the element instead.
-    if (!withCursorMask || invertMask || !maskRef.current?.contains(element)) {
+    if (!withCursorMask || invertMask || !element || !maskRef.current?.contains(element)) {
       return;
     }
 
@@ -540,26 +548,33 @@ export const Mask = factory<MaskFactory>((_props) => {
     const box = element.getBoundingClientRect();
     const left = box.left - rect.left;
     const top = box.top - rect.top;
-    // A field focused by a click is already under the light.
+    const isOver = (x: number, y: number) =>
+      x >= left && x <= left + box.width && y >= top && y <= top + box.height;
     const at = lightTargetRef.current ?? { x: rect.width / 2, y: rect.height / 2 };
-    const lit = at.x >= left && at.x <= left + box.width && at.y >= top && at.y <= top + box.height;
+    // A field focused by a click has the pointer on it, and the light at its offset.
+    const pointer = insideRef.current;
+    const isLit =
+      isOver(at.x, at.y) ||
+      (pointer && isOver(pointer.clientX - rect.left, pointer.clientY - rect.top));
 
-    if (!lit && isFocusVisible(element)) {
+    if (!isLit && isFocusVisible(element)) {
       moveLight(rect, left + box.width / 2, top + box.height / 2);
     }
   };
 
-  const handlePointerEnter = () => {
-    if (activation === 'hover' || activation === 'pointer') {
-      setActive(true);
+  // A mask turned on by its owner starts from the middle, and goes where the pointer or
+  // the keyboard focus already is.
+  const wasActiveRef = useRef(active);
+  useIsomorphicEffect(() => {
+    if (active && wasActiveRef.current === false) {
+      jumpLight(null);
+      if (withCursorMask && insideRef.current) {
+        updateFromClientPoint(insideRef.current.clientX, insideRef.current.clientY);
+      }
+      lightFocusedElement(document.activeElement);
     }
-  };
-
-  const handlePointerLeave = () => {
-    if (activation === 'hover' || activation === 'pointer') {
-      setActive(false);
-    }
-  };
+    wasActiveRef.current = active;
+  }, [active]);
 
   const handleFocus = (event: React.FocusEvent<HTMLDivElement>) => {
     // Next frame: the browser scrolls to the element after this event.
@@ -611,19 +626,6 @@ export const Mask = factory<MaskFactory>((_props) => {
   const computedStart = hasFeather ? 100 - (featherPercent ?? 0) : (maskTransparencyStart ?? 0);
   const computedEnd = hasFeather ? 100 : (maskTransparencyEnd ?? 100);
 
-  const maskRadiusBaseRem =
-    typeof maskRadiusBase === 'number' ? `${maskRadiusBase / 16}rem` : String(maskRadiusBase);
-  const maskRadiusXBaseRem = maskRadiusXBase
-    ? typeof maskRadiusXBase === 'number'
-      ? `${maskRadiusXBase / 16}rem`
-      : String(maskRadiusXBase)
-    : maskRadiusBaseRem;
-  const maskRadiusYBaseRem = maskRadiusYBase
-    ? typeof maskRadiusYBase === 'number'
-      ? `${maskRadiusYBase / 16}rem`
-      : String(maskRadiusYBase)
-    : maskRadiusBaseRem;
-
   let smoothingStyle: CSSProperties | undefined;
 
   if (maskSmoothing && hasGradient) {
@@ -631,8 +633,8 @@ export const Mask = factory<MaskFactory>((_props) => {
 
     if (variant === 'linear') {
       // For linear, solidSize and fadeSize match the CSS calc logic
-      const solidSize = `calc(${maskRadiusBaseRem} * ${computedStart / 100})`;
-      const fadeSize = `calc(${maskRadiusBaseRem} * ${computedEnd / 100})`;
+      const solidSize = `calc(var(--mask-linear-radius) * ${computedStart / 100})`;
+      const fadeSize = `calc(var(--mask-linear-radius) * ${computedEnd / 100})`;
 
       gradientValue = generateSmoothedLinearGradient({
         angle: angleValue,
@@ -644,8 +646,8 @@ export const Mask = factory<MaskFactory>((_props) => {
     } else {
       gradientValue = generateSmoothedRadialGradient({
         shape: 'ellipse',
-        radiusX: maskRadiusXBaseRem,
-        radiusY: maskRadiusYBaseRem,
+        radiusX: 'var(--mask-radial-radius-x)',
+        radiusY: 'var(--mask-radial-radius-y)',
         x: positionX,
         y: positionY,
         start: computedStart,
@@ -702,11 +704,11 @@ export const Mask = factory<MaskFactory>((_props) => {
         ref={ref}
         {...getStyles('root', { className: responsiveClassName })}
         data-with-cursor={withCursorMask}
-        onPointerDown={followPoint}
-        onPointerMove={followPoint}
-        onTouchMove={(event) => followPoint(event.touches[0])}
-        onPointerEnter={handlePointerEnter}
-        onPointerLeave={handlePointerLeave}
+        {...insideHandlers}
+        // A press comes before the activation it causes, by `hover` or by `focus`.
+        onPointerDown={(event) => followPoint(event, true)}
+        onPointerMove={(event) => followPoint(event, isActive)}
+        onTouchMove={(event) => followPoint(event.touches[0], isActive)}
         onFocus={handleFocus}
         onBlur={handleBlur}
         tabIndex={activation === 'focus' ? (tabIndex ?? 0) : tabIndex}
