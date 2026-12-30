@@ -32,6 +32,7 @@ Yarn workspaces monorepo with two workspaces: `package/` (npm package) and `docs
 ### Package Source (`package/src/`)
 ```
 Mask.tsx                  # Component implementation (factory pattern)
+use-glide.ts              # A point that glides to its target (light and static mask)
 MaskMediaVariables.tsx    # Responsive CSS via InlineStyles + media queries
 Mask.module.css           # CSS Modules with mask-image gradients
 Mask.story.tsx            # Storybook stories
@@ -44,6 +45,9 @@ lib/
   feather.ts          # normalizeFeather(feather) — maps 0-100 to gradient stops
   geometry.ts         # getLinearCenterPercent() — projects point onto gradient axis
   gradient.ts         # generateSmoothedRadialGradient/LinearGradient — eased multi-stop gradients
+  glide.ts            # glideStep() — one step towards a target, for the time that passed
+  fade.ts             # fadeMask() — fades the mask with the timing of maskTransition
+  focus.ts            # isFocusVisible()
 MaskGroup/
   MaskGroup.tsx       # Compound component for synchronized spotlights
   MaskGroup.context.ts # React context for shared cursor position
@@ -67,14 +71,12 @@ Two mask variants controlled by the `variant` prop:
 - **`linear`**: Linear gradient via `mask-image: linear-gradient(...)`. Angle controlled by `maskAngle`. Center position calculated by `getLinearCenterPercent()` which projects the spotlight point onto the gradient axis.
 
 ### Cursor tracking
-When `withCursorMask` is true, the component tracks pointer movement and updates `--mask-x`/`--mask-y` CSS variables in pixel units. When false, `maskX`/`maskY` are percentages for static positioning. `trackPointerOnDocument` enables document-level mousemove tracking (ignores `clampToBounds`).
+When `withCursorMask` is true, the component follows `pointerdown`/`pointermove` and `touchmove` (a finger that scrolls the page sends no more pointer events) and writes `--mask-x`/`--mask-y` in pixels of the `mask` element. Until something moves the light its position is `null` and the variables are `50%`: right on the server, at any size, whenever the content loads. When false, `maskX`/`maskY` are percentages. `trackPointerOnDocument` listens on the document (ignores `clampToBounds`). Keyboard focus moves the light too (`lightFocusedElement`), except with `invertMask`.
 
 ### Animation system
-Two modes via `animation` prop:
-- **`lerp`** (default): Smooth follow using `requestAnimationFrame` loop with configurable `easing` factor (0-1). Uses separate `smoothPosition` state that interpolates toward `cursorPosition`.
-- **`none`**: Instant position update, no animation frame loop.
-
-Both cursor-follow and static modes have independent animation paths — cursor uses pixel-based `smoothPosition`, static uses percentage-based `staticSmoothPosition`.
+`useGlide` moves both the light (pixels) and the static mask (percentages):
+- **`lerp`** (default): `easing` is the share of the distance covered in 1/60 s; `glideStep()` scales it to the time that passed, lands on the target and the loop stops.
+- **`none`**, or `prefers-reduced-motion: reduce` whatever the prop says: the position changes at once, no frame requested.
 
 ### Activation modes
 The `activation` prop controls when the mask effect is visible:
@@ -82,16 +84,16 @@ The `activation` prop controls when the mask effect is visible:
 - `hover`/`pointer`: Active on pointer enter, inactive on pointer leave
 - `focus`: Active on focus, inactive on blur (auto-sets `tabIndex={0}`)
 
-Supports controlled mode via `active` prop + `onActiveChange` callback. When inactive with `activation !== 'always'`, the mask div is always rendered (with `data-active="false"` to disable the mask effect) to prevent layout shifts.
+Supports controlled mode via `active` prop + `onActiveChange` callback. The root and the mask div are always rendered: an inactive mask is `data-active="false"`, and the children keep their state.
 
 ### Mask transition
-`maskTransition` prop applies a CSS transition to the mask div (e.g. `"opacity 400ms ease"`), enabling smooth fade-in/fade-out when `active` changes. When set, the mask div is always rendered with `data-active` controlling visibility.
+A mask image cannot be interpolated. Every mask image has a plain layer (`FADE_LAYER`) added to its gradient, of opacity `--mask-outside` (a registered property: 0 masked, 1 not), and `fadeMask()` animates it with `element.animate`, reading the timing from the computed `transition`. Not with a CSS transition of the property: WebKit computes it right and paints the end value at once.
 
 ### Position tracking
 `onPositionChange` callback receives `{ x, y }` whenever the spotlight position changes. Pixel values for cursor mode, percentages for static mode.
 
 ### Mask.Group (compound component)
-`Mask.Group` wraps multiple `Mask` components and shares cursor position via React Context (`MaskGroupContext`). Each child `Mask` keeps its own configuration but follows the same pointer. The group tracks `pointerMove` on its root Box and distributes `clientX`/`clientY` to children via `useMaskGroupContext()`.
+`Mask.Group` wraps multiple `Mask` components and shares cursor position via React Context (`MaskGroupContext`). Each child `Mask` keeps its own configuration but follows the same pointer. The group tracks the pointer and the finger on its root Box and distributes `clientX`/`clientY` to children via `useMaskGroupContext()`.
 
 ### Gradient smoothing
 `maskSmoothing` generates eased multi-stop gradients (using `smootherstep` function with 12 stops) that eliminate the hard edge/ring artifact in CSS gradients. Implemented in `package/src/lib/gradient.ts` with `generateSmoothedRadialGradient` and `generateSmoothedLinearGradient`. When active, the `mask-image` is set via JS inline style instead of CSS variables.
