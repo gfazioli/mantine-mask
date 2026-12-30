@@ -22,6 +22,7 @@ function Demo(props: MaskProps) {
               videos with just a few clicks. Perfect for marketers, content creators, and social
               media enthusiasts looking to elevate their visual storytelling.
             </Text>
+            {/* `disabled` blocks the controls: the mask only hides them */}
             <Textarea
               disabled={props.active}
               placeholder="Describe your video idea..."
@@ -58,6 +59,7 @@ function Demo(props: MaskProps) {
               Unlock the power of AI-driven video creation. Transform your images into captivating videos with just a few clicks. Perfect for marketers, content
               creators, and social media enthusiasts looking to elevate their visual storytelling.
             </Text>
+            {/* \`disabled\` blocks the controls: the mask only hides them */}
             <Textarea disabled={props.active} placeholder="Describe your video idea..." minRows={3} />
             <Button disabled={props.active}>Create Video</Button>
           </Stack>

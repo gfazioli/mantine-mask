@@ -59,6 +59,7 @@ Use `maskRadius` (or `maskRadiusX`/`maskRadiusY`) to control the spotlight size.
 > - `animation` controls how the mask follows the cursor when `withCursorMask` is enabled.
 > - `animation="lerp"` uses `easing`
 > - `animation="none"` follows instantly
+> - with `prefers-reduced-motion: reduce` the mask always follows instantly
 > - `activation="pointer"` (or `activation="hover"`) toggles the mask on pointer enter/leave.
 
 <Demo data={demos.configuration} />
@@ -126,7 +127,7 @@ If you need more control, you can still use the lower-level props:
 
 By default, the cursor mask position is updated only while the pointer moves inside the component.
 
-If you want the mask to follow the pointer across the entire document (the original behavior), enable:
+If you want the mask to follow the pointer, or a finger, across the entire document, enable:
 
 - `withCursorMask`
 - `trackPointerOnDocument`
@@ -136,6 +137,23 @@ If you want the mask to follow the pointer across the entire document (the origi
 > When `trackPointerOnDocument` is enabled, `clampToBounds` and `clampPadding` are ignored.
 
 <Demo data={demos.maskDocumentPointer} />
+
+## Touch
+
+A tap moves the spotlight there, and a finger that slides takes it along, inside the component or anywhere on
+the page with `trackPointerOnDocument`. The page still scrolls under the finger as usual: `Mask` sets no
+`touch-action`.
+
+Set one when the stroke should only move the spotlight:
+
+- `touch-action: pan-y` for a page that scrolls vertically: a vertical stroke scrolls, a horizontal one moves the spotlight only
+- `touch-action: none` for a stroke that never scrolls; leave room around the component to scroll the page from
+
+```tsx
+<Mask withCursorMask style={{ touchAction: 'pan-y' }}>
+  …
+</Mask>
+```
 
 ## Static mask origin
 
@@ -239,11 +257,11 @@ Activation can be handled automatically (with `activation`) or controlled manual
 - Use `activation` for common interactions (`always`, `hover`, `pointer`, `focus`)
 - Use the `active` prop to fully control visibility (it overrides `activation`)
 - Use `onActiveChange` to react to internal activation events
-  > **Implementation detail**
-  >
-  > When `activation` is not set to `'always'`, the component maintains a Box wrapper even when the mask is inactive.
-  > This wrapper is necessary to handle activation events (hover, pointer, focus).
-  > When `activation='always'` but `active={false}` is set externally, only the children are rendered without any wrapper.
+
+> **NOTE**
+>
+> An inactive mask is only the mask gone: the root element stays, with its `className`, `style`, position and `ref`,
+> and the children keep their state. Each time `active` goes from `false` to `true` the cursor spotlight starts from the middle.
 
 ### Focus activation (accessibility)
 
@@ -253,11 +271,23 @@ In that case `Mask` will apply a default `tabIndex={0}` (unless you provide a di
 ## Mask transition
 
 Use `maskTransition` to animate the mask appearance when `active` changes.
-Instead of appearing/disappearing instantly, the mask fades in and out using a CSS transition.
+Instead of appearing/disappearing instantly, the mask fades in and out with the duration, delay and easing you give to
+`opacity`. Without it the mask switches at once, as it does with `prefers-reduced-motion: reduce`.
 
 This works great with activation modes like `hover` or `pointer`.
 
 <Demo data={demos.maskTransition} />
+
+## Accessibility
+
+A mask hides from the eye only. What it covers stays in the page: it can be reached with Tab, clicked, found by a
+search and read by a screen reader.
+
+- **Focus**: with `withCursorMask`, when the keyboard focus reaches an element in the dark the spotlight goes to it, and follows
+  the pointer again as soon as it moves. With `invertMask` the spotlight stays where it is, since its hole would hide the element.
+- **Reduced motion**: with `prefers-reduced-motion: reduce` the mask neither glides nor fades, even with an explicit
+  `animation="lerp"` or `maskTransition`.
+- **Blocking a control** is up to the control: use `disabled`, or `inert` on a wrapper of your own.
 
 ## Position tracking
 
@@ -310,6 +340,7 @@ This creates a simple “magnifier” effect.
 
 ### Disable mask
 
-Another example is when you want to make part of your UI inaccessible while still showing a preview of what it could be.
+Another example is a preview of a part of your UI that is not available yet: the mask fades it out, and the controls are
+switched off by their own `disabled`. The mask alone would block nothing: see [Accessibility](#accessibility).
 
 <Demo data={demos.disable} />

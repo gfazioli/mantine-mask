@@ -34,10 +34,12 @@ It requires **Mantine 9.x** and **React 19**.
 - **Responsive `maskRadius`**: accepts Mantine breakpoint objects for viewport-adaptive sizing
 - **`Mask.Group`**: compound component to synchronize spotlights across multiple Mask children
 - **`maskSmoothing`**: eased multi-stop gradients that eliminate hard edge artifacts
-- **`maskTransition`**: CSS transitions for smooth fade-in/fade-out on activation
+- **`maskTransition`**: smooth fade-in/fade-out when the mask is turned on or off
 - **`onPositionChange`**: callback to track spotlight position in real time
 - **Activation modes**: always, hover, pointer, focus — with controlled/uncontrolled state
-- **Animation**: lerp (smooth easing) or instant cursor following
+- **Animation**: lerp (smooth easing, the same at any refresh rate) or instant cursor following
+- **Touch and keyboard**: the light follows a finger and goes to the element that takes the keyboard focus
+- **Reduced motion**: no glide and no fade with `prefers-reduced-motion: reduce`
 - **Inversion**: `invertMask` creates hole effects (transparent center, visible outside)
 - **Boundary clamping** with configurable padding
 - **Content-agnostic**: works with images, cards, text, and any React content
