@@ -1,3 +1,12 @@
+/* How much of what the mask hides shows all the same: 0 with the mask on, 1 with it
+   off. Every mask image has a plain layer of this opacity, added to its gradient.
+   Registered, so it can be interpolated, which a mask image cannot. */
+@property --mask-outside {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
 .root {
   position: relative;
   overflow: hidden;
@@ -11,93 +20,134 @@
   mask-size: 100% 100%;
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
-  -webkit-mask-image: radial-gradient(
-    ellipse var(--mask-radial-radius-x, var(--mask-radial-radius, 18rem))
-      var(--mask-radial-radius-y, var(--mask-radial-radius, 18rem)) at var(--mask-x, 50%)
-      var(--mask-y, 50%),
-    var(--mask-color, white) var(--mask-transparency-start, 0%),
-    transparent var(--mask-transparency-end, 100%)
-  );
-  mask-image: radial-gradient(
-    ellipse var(--mask-radial-radius-x, var(--mask-radial-radius, 18rem))
-      var(--mask-radial-radius-y, var(--mask-radial-radius, 18rem)) at var(--mask-x, 50%)
-      var(--mask-y, 50%),
-    var(--mask-color, white) var(--mask-transparency-start, 0%),
-    transparent var(--mask-transparency-end, 100%)
-  );
+  -webkit-mask-image:
+    radial-gradient(
+      ellipse var(--mask-radial-radius-x, var(--mask-radial-radius, 18rem))
+        var(--mask-radial-radius-y, var(--mask-radial-radius, 18rem)) at var(--mask-x, 50%)
+        var(--mask-y, 50%),
+      var(--mask-color, white) var(--mask-transparency-start, 0%),
+      transparent var(--mask-transparency-end, 100%)
+    ),
+    linear-gradient(rgb(255 255 255 / var(--mask-outside, 0)) 0 0);
+  mask-image:
+    radial-gradient(
+      ellipse var(--mask-radial-radius-x, var(--mask-radial-radius, 18rem))
+        var(--mask-radial-radius-y, var(--mask-radial-radius, 18rem)) at var(--mask-x, 50%)
+        var(--mask-y, 50%),
+      var(--mask-color, white) var(--mask-transparency-start, 0%),
+      transparent var(--mask-transparency-end, 100%)
+    ),
+    linear-gradient(rgb(255 255 255 / var(--mask-outside, 0)) 0 0);
 }
 
-/* stylelint-disable scss/operator-no-newline-after */
 .mask[data-variant='linear'] {
   --mask-linear-solid: calc(
-    var(--mask-linear-radius, var(--mask-radial-radius, 18rem)) *
-      (var(--mask-transparency-start, 0%) / 100%)
+    var(--mask-linear-radius, var(--mask-radial-radius, 18rem)) * var(--mask-linear-start, 0)
   );
   --mask-linear-fade: calc(
-    var(--mask-linear-radius, var(--mask-radial-radius, 18rem)) *
-      (var(--mask-transparency-end, 100%) / 100%)
+    var(--mask-linear-radius, var(--mask-radial-radius, 18rem)) * var(--mask-linear-end, 1)
   );
-  /* stylelint-enable scss/operator-no-newline-after */
 
-  -webkit-mask-image: linear-gradient(
-    var(--mask-angle, 90deg),
-    transparent 0,
-    transparent calc(var(--mask-linear-center, 50%) - var(--mask-linear-fade, 18rem)),
-    var(--mask-color, white) calc(var(--mask-linear-center, 50%) - var(--mask-linear-solid, 0rem)),
-    var(--mask-color, white) calc(var(--mask-linear-center, 50%) + var(--mask-linear-solid, 0rem)),
-    transparent calc(var(--mask-linear-center, 50%) + var(--mask-linear-fade, 18rem)),
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    var(--mask-angle, 90deg),
-    transparent 0,
-    transparent calc(var(--mask-linear-center, 50%) - var(--mask-linear-fade, 18rem)),
-    var(--mask-color, white) calc(var(--mask-linear-center, 50%) - var(--mask-linear-solid, 0rem)),
-    var(--mask-color, white) calc(var(--mask-linear-center, 50%) + var(--mask-linear-solid, 0rem)),
-    transparent calc(var(--mask-linear-center, 50%) + var(--mask-linear-fade, 18rem)),
-    transparent 100%
-  );
+  -webkit-mask-image:
+    linear-gradient(
+      var(--mask-angle, 90deg),
+      transparent 0,
+      transparent calc(var(--mask-linear-center, 50%) - var(--mask-linear-fade, 18rem)),
+      var(--mask-color, white) calc(var(--mask-linear-center, 50%) - var(--mask-linear-solid, 0rem)),
+      var(--mask-color, white) calc(var(--mask-linear-center, 50%) + var(--mask-linear-solid, 0rem)),
+      transparent calc(var(--mask-linear-center, 50%) + var(--mask-linear-fade, 18rem)),
+      transparent 100%
+    ),
+    linear-gradient(rgb(255 255 255 / var(--mask-outside, 0)) 0 0);
+  mask-image:
+    linear-gradient(
+      var(--mask-angle, 90deg),
+      transparent 0,
+      transparent calc(var(--mask-linear-center, 50%) - var(--mask-linear-fade, 18rem)),
+      var(--mask-color, white) calc(var(--mask-linear-center, 50%) - var(--mask-linear-solid, 0rem)),
+      var(--mask-color, white) calc(var(--mask-linear-center, 50%) + var(--mask-linear-solid, 0rem)),
+      transparent calc(var(--mask-linear-center, 50%) + var(--mask-linear-fade, 18rem)),
+      transparent 100%
+    ),
+    linear-gradient(rgb(255 255 255 / var(--mask-outside, 0)) 0 0);
+}
+
+/* Dividing by a percentage lets the band follow a custom --mask-transparency-*; Firefox
+   cannot, and would drop the whole mask. */
+@supports (width: calc(1px * (1% / 1%))) {
+  /* stylelint-disable scss/operator-no-newline-after */
+  .mask[data-variant='linear'] {
+    --mask-linear-solid: calc(
+      var(--mask-linear-radius, var(--mask-radial-radius, 18rem)) *
+        (var(--mask-transparency-start, 0%) / 100%)
+    );
+    --mask-linear-fade: calc(
+      var(--mask-linear-radius, var(--mask-radial-radius, 18rem)) *
+        (var(--mask-transparency-end, 100%) / 100%)
+    );
+  }
+  /* stylelint-enable scss/operator-no-newline-after */
 }
 
 .mask[data-invert='true'] {
-  -webkit-mask-image: radial-gradient(
-    ellipse var(--mask-radial-radius-x, var(--mask-radial-radius, 18rem))
-      var(--mask-radial-radius-y, var(--mask-radial-radius, 18rem)) at var(--mask-x, 50%)
-      var(--mask-y, 50%),
-    transparent var(--mask-transparency-start, 0%),
-    var(--mask-color, white) var(--mask-transparency-end, 100%)
-  );
-  mask-image: radial-gradient(
-    ellipse var(--mask-radial-radius-x, var(--mask-radial-radius, 18rem))
-      var(--mask-radial-radius-y, var(--mask-radial-radius, 18rem)) at var(--mask-x, 50%)
-      var(--mask-y, 50%),
-    transparent var(--mask-transparency-start, 0%),
-    var(--mask-color, white) var(--mask-transparency-end, 100%)
-  );
+  -webkit-mask-image:
+    radial-gradient(
+      ellipse var(--mask-radial-radius-x, var(--mask-radial-radius, 18rem))
+        var(--mask-radial-radius-y, var(--mask-radial-radius, 18rem)) at var(--mask-x, 50%)
+        var(--mask-y, 50%),
+      transparent var(--mask-transparency-start, 0%),
+      var(--mask-color, white) var(--mask-transparency-end, 100%)
+    ),
+    linear-gradient(rgb(255 255 255 / var(--mask-outside, 0)) 0 0);
+  mask-image:
+    radial-gradient(
+      ellipse var(--mask-radial-radius-x, var(--mask-radial-radius, 18rem))
+        var(--mask-radial-radius-y, var(--mask-radial-radius, 18rem)) at var(--mask-x, 50%)
+        var(--mask-y, 50%),
+      transparent var(--mask-transparency-start, 0%),
+      var(--mask-color, white) var(--mask-transparency-end, 100%)
+    ),
+    linear-gradient(rgb(255 255 255 / var(--mask-outside, 0)) 0 0);
+}
+
+.mask[data-variant='linear'][data-invert='true'] {
+  -webkit-mask-image:
+    linear-gradient(
+      var(--mask-angle, 90deg),
+      var(--mask-color, white) 0,
+      var(--mask-color, white) calc(var(--mask-linear-center, 50%) - var(--mask-linear-fade, 18rem)),
+      transparent calc(var(--mask-linear-center, 50%) - var(--mask-linear-solid, 0rem)),
+      transparent calc(var(--mask-linear-center, 50%) + var(--mask-linear-solid, 0rem)),
+      var(--mask-color, white) calc(var(--mask-linear-center, 50%) + var(--mask-linear-fade, 18rem)),
+      var(--mask-color, white) 100%
+    ),
+    linear-gradient(rgb(255 255 255 / var(--mask-outside, 0)) 0 0);
+  mask-image:
+    linear-gradient(
+      var(--mask-angle, 90deg),
+      var(--mask-color, white) 0,
+      var(--mask-color, white) calc(var(--mask-linear-center, 50%) - var(--mask-linear-fade, 18rem)),
+      transparent calc(var(--mask-linear-center, 50%) - var(--mask-linear-solid, 0rem)),
+      transparent calc(var(--mask-linear-center, 50%) + var(--mask-linear-solid, 0rem)),
+      var(--mask-color, white) calc(var(--mask-linear-center, 50%) + var(--mask-linear-fade, 18rem)),
+      var(--mask-color, white) 100%
+    ),
+    linear-gradient(rgb(255 255 255 / var(--mask-outside, 0)) 0 0);
 }
 
 .mask[data-active='false'] {
+  --mask-outside: 1;
+}
+
+/* Without `maskTransition` there is nothing to fade: no mask at all. Last, because it
+   has to win over the linear inverted variant. */
+.mask[data-active='false']:not([data-fade]) {
   -webkit-mask-image: none;
   mask-image: none;
 }
 
-.mask[data-variant='linear'][data-invert='true'] {
-  -webkit-mask-image: linear-gradient(
-    var(--mask-angle, 90deg),
-    var(--mask-color, white) 0,
-    var(--mask-color, white) calc(var(--mask-linear-center, 50%) - var(--mask-linear-fade, 18rem)),
-    transparent calc(var(--mask-linear-center, 50%) - var(--mask-linear-solid, 0rem)),
-    transparent calc(var(--mask-linear-center, 50%) + var(--mask-linear-solid, 0rem)),
-    var(--mask-color, white) calc(var(--mask-linear-center, 50%) + var(--mask-linear-fade, 18rem)),
-    var(--mask-color, white) 100%
-  );
-  mask-image: linear-gradient(
-    var(--mask-angle, 90deg),
-    var(--mask-color, white) 0,
-    var(--mask-color, white) calc(var(--mask-linear-center, 50%) - var(--mask-linear-fade, 18rem)),
-    transparent calc(var(--mask-linear-center, 50%) - var(--mask-linear-solid, 0rem)),
-    transparent calc(var(--mask-linear-center, 50%) + var(--mask-linear-solid, 0rem)),
-    var(--mask-color, white) calc(var(--mask-linear-center, 50%) + var(--mask-linear-fade, 18rem)),
-    var(--mask-color, white) 100%
-  );
+@media (prefers-reduced-motion: reduce) {
+  .mask {
+    transition: none;
+  }
 }
