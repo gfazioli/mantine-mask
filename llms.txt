@@ -2,7 +2,7 @@
 
 > A Mantine extension spotlight mask wrapper for focusing any content with cursor-follow or static radial masks.
 
-- Version: 2.0.24
+- Version: 2.0.25
 - Install: `npm install @gfazioli/mantine-mask`
 - Import: `import { Mask } from '@gfazioli/mantine-mask';`
 - Styles, required once at the root of the application, after `@mantine/core/styles.css`: `import '@gfazioli/mantine-mask/styles.css';`
@@ -69,6 +69,7 @@ Use `maskRadius` (or `maskRadiusX`/`maskRadiusY`) to control the spotlight size.
 > - `animation` controls how the mask follows the cursor when `withCursorMask` is enabled.
 > - `animation="lerp"` uses `easing`
 > - `animation="none"` follows instantly
+> - with `prefers-reduced-motion: reduce` the mask always follows instantly
 > - `activation="pointer"` (or `activation="hover"`) toggles the mask on pointer enter/leave.
 
 ```tsx
@@ -173,7 +174,7 @@ function Demo(props: MaskProps) {
 
 By default, the cursor mask position is updated only while the pointer moves inside the component.
 
-If you want the mask to follow the pointer across the entire document (the original behavior), enable:
+If you want the mask to follow the pointer, or a finger, across the entire document, enable:
 
 - `withCursorMask`
 - `trackPointerOnDocument`
@@ -197,6 +198,23 @@ function Demo() {
     </Mask>
   );
 }
+```
+
+## Touch
+
+A tap moves the spotlight there, and a finger that slides takes it along, inside the component or anywhere on
+the page with `trackPointerOnDocument`. The page still scrolls under the finger as usual: `Mask` sets no
+`touch-action`.
+
+Set one when the stroke should only move the spotlight:
+
+- `touch-action: pan-y` for a page that scrolls vertically: a vertical stroke scrolls, a horizontal one moves the spotlight only
+- `touch-action: none` for a stroke that never scrolls; leave room around the component to scroll the page from
+
+```tsx
+<Mask withCursorMask style={{ touchAction: 'pan-y' }}>
+  …
+</Mask>
 ```
 
 ## Static mask origin
@@ -505,11 +523,11 @@ Activation can be handled automatically (with `activation`) or controlled manual
 - Use `activation` for common interactions (`always`, `hover`, `pointer`, `focus`)
 - Use the `active` prop to fully control visibility (it overrides `activation`)
 - Use `onActiveChange` to react to internal activation events
-  > **Implementation detail**
-  >
-  > When `activation` is not set to `'always'`, the component maintains a Box wrapper even when the mask is inactive.
-  > This wrapper is necessary to handle activation events (hover, pointer, focus).
-  > When `activation='always'` but `active={false}` is set externally, only the children are rendered without any wrapper.
+
+> **NOTE**
+>
+> An inactive mask is only the mask gone: the root element stays, with its `className`, `style`, position and `ref`,
+> and the children keep their state. Each time `active` goes from `false` to `true` the cursor spotlight starts from the middle.
 
 ### Focus activation (accessibility)
 
@@ -519,7 +537,8 @@ In that case `Mask` will apply a default `tabIndex={0}` (unless you provide a di
 ## Mask transition
 
 Use `maskTransition` to animate the mask appearance when `active` changes.
-Instead of appearing/disappearing instantly, the mask fades in and out using a CSS transition.
+Instead of appearing/disappearing instantly, the mask fades in and out with the duration, delay and easing you give to
+`opacity`. Without it the mask switches at once, as it does with `prefers-reduced-motion: reduce`.
 
 This works great with activation modes like `hover` or `pointer`.
 
@@ -544,6 +563,17 @@ function Demo() {
   );
 }
 ```
+
+## Accessibility
+
+A mask hides from the eye only. What it covers stays in the page: it can be reached with Tab, clicked, found by a
+search and read by a screen reader.
+
+- **Focus**: with `withCursorMask`, the spotlight goes to the element that the keyboard focus reaches, and follows
+  the pointer again as soon as it moves. With `invertMask` the spotlight stays where it is, since its hole would hide the element.
+- **Reduced motion**: with `prefers-reduced-motion: reduce` the mask neither glides nor fades, even with an explicit
+  `animation="lerp"` or `maskTransition`.
+- **Blocking a control** is up to the control: use `disabled`, or `inert` on a wrapper of your own.
 
 ## Position tracking
 
@@ -715,7 +745,8 @@ function Demo() {
 
 ### Disable mask
 
-Another example is when you want to make part of your UI inaccessible while still showing a preview of what it could be.
+Another example is a preview of a part of your UI that is not available yet: the mask fades it out, and the controls are
+switched off by their own `disabled`. The mask alone would block nothing: see [Accessibility](https://gfazioli.github.io/mantine-mask/#accessibility).
 
 ```tsx
 import { Mask, type MaskProps } from '@gfazioli/mantine-mask';
@@ -740,6 +771,7 @@ function Demo(props: MaskProps) {
               Unlock the power of AI-driven video creation. Transform your images into captivating videos with just a few clicks. Perfect for marketers, content
               creators, and social media enthusiasts looking to elevate their visual storytelling.
             </Text>
+            {/* `disabled` blocks the controls: the mask only hides them */}
             <Textarea disabled={props.active} placeholder="Describe your video idea..." minRows={3} />
             <Button disabled={props.active}>Create Video</Button>
           </Stack>
@@ -756,15 +788,15 @@ function Demo(props: MaskProps) {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `activation` | `MaskActivation` | `'always'` | Controls when the cursor mask is active. When set to anything other than 'always', the component maintains a Box wrapper even when inactive to handle activation events. |
-| `active` | `boolean` | - | Controlled active state. When provided, it overrides `activation`. When false, only children are rendered without the mask effect (a Box wrapper is kept if activation !== 'always'). |
-| `animation` | `MaskAnimation` | `'lerp'` | Cursor mask animation. - `lerp`: animate following cursor using `easing` - `none`: follow cursor instantly |
+| `activation` | `MaskActivation` | `'always'` | Controls when the cursor mask is active. |
+| `active` | `boolean` | - | Controlled active state. When provided, it overrides `activation`. When false, the mask is removed; the root element stays, with its children and their state. |
+| `animation` | `MaskAnimation` | `'lerp'` | Cursor mask animation. - `lerp`: animate following cursor using `easing` - `none`: follow cursor instantly With `prefers-reduced-motion: reduce` the mask never glides, whatever the value. |
 | `children` | `React.ReactNode` | - | Mask content |
 | `clampPadding` | `number` | `0` | Extra padding (px) applied when `clampToBounds` is enabled. |
 | `clampToBounds` | `boolean` | `false` | Constrain cursor-follow mask to stay inside container bounds when possible. |
 | `cursorOffsetX` | `number` | `0` | Cursor offset on X axis (px) when `withCursorMask` is true. |
 | `cursorOffsetY` | `number` | `0` | Cursor offset on Y axis (px) when `withCursorMask` is true. |
-| `easing` | `number` | `0.12` | Easing factor for cursor-follow mask animation (0 to 1). Lower values result in slower easing. |
+| `easing` | `number` | `0.12` | Share of the distance the mask covers in 1/60 of a second (0 to 1): the lower, the slower. The glide lasts the same at any refresh rate. |
 | `invertMask` | `boolean` | `false` | Invert mask: hide center and show outside. |
 | `maskAngle` | `string \| number` | `90` | Linear gradient angle (deg) when `variant="linear"`. |
 | `maskFeather` | `number` | - | Controls gradient feathering as a single value. If set, it overrides `maskTransparencyStart` and `maskTransparencyEnd`. - 0: hard edge (start=end=100) - 100: full fade (start=0, end=100) |
@@ -773,7 +805,7 @@ function Demo(props: MaskProps) {
 | `maskRadiusX` | `StyleProp<string \| number>` | - | Horizontal radius of the mask. If set, it overrides `maskRadius` on X axis. Supports responsive object. |
 | `maskRadiusY` | `StyleProp<string \| number>` | - | Vertical radius of the mask. If set, it overrides `maskRadius` on Y axis. Supports responsive object. |
 | `maskSmoothing` | `boolean` | `false` | Enable smoothed gradient transitions using eased multi-stop gradients. Eliminates the hard edge / bright ring artifact in both radial and linear variants. |
-| `maskTransition` | `string` | - | CSS transition applied to the mask when `active` changes. Accepts any valid CSS transition value (e.g. `'opacity 300ms ease'`). When set, the mask fades in/out instead of appearing/disappearing instantly. |
+| `maskTransition` | `string` | - | CSS transition applied to the mask when `active` changes, written for `opacity` (e.g. `'opacity 300ms ease'`). When set, the mask fades in/out instead of appearing/disappearing instantly, except with `prefers-reduced-motion: reduce`. |
 | `maskTransparencyEnd` | `number` | `100` | Controls gradient end stop (percentage). |
 | `maskTransparencyStart` | `number` | `0` | Controls gradient start stop (percentage). |
 | `maskX` | `number` | `50` | Horizontal position of the mask center in percentages when `withCursorMask` is false. |
@@ -784,7 +816,7 @@ function Demo(props: MaskProps) {
 | `recenterOnChildrenChange` | `boolean` | `false` | Recenter the mask when children change. |
 | `recenterOnResize` | `boolean` | `false` | Recenter the mask when container size changes. |
 | `tabIndex` | `number` | - | Tab index applied to root element (useful with `activation="focus"`). |
-| `trackPointerOnDocument` | `boolean` | `false` | Track cursor position on the entire document instead of only inside the component. When enabled, `clampToBounds` and `clampPadding` are ignored. |
+| `trackPointerOnDocument` | `boolean` | `false` | Track the pointer, or a finger, on the entire document instead of only inside the component. When enabled, `clampToBounds` and `clampPadding` are ignored. |
 | `withCursorMask` | `boolean` | `false` | Enable cursor-follow mask. When false, the mask uses static coordinates. |
 
 ### MaskGroup props
