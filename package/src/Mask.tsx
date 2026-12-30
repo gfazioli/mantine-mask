@@ -338,6 +338,8 @@ export const Mask = factory<MaskFactory>((_props) => {
 
   const { glideTo: glideLight, jumpTo: jumpLight, targetRef: lightTargetRef } = light;
   const { glideTo: glideSpot } = spot;
+  // Where the pointer was when it sent the light where it is; `null` when it did not.
+  const pointerAtRef = useRef<MaskPoint | null>(null);
 
   useEffect(() => {
     glideSpot({ x: maskX ?? 50, y: maskY ?? 50 });
@@ -429,6 +431,7 @@ export const Mask = factory<MaskFactory>((_props) => {
         return;
       }
 
+      pointerAtRef.current = { x: clientX - rect.left, y: clientY - rect.top };
       const rawX = clientX - rect.left + (cursorOffsetX ?? 0);
       const rawY = clientY - rect.top + (cursorOffsetY ?? 0);
 
@@ -498,7 +501,7 @@ export const Mask = factory<MaskFactory>((_props) => {
   }, [trackPointerOnDocument, updateFromClientPoint, withCursorMask]);
 
   // Consume group context position when inside a Mask.Group
-  useEffect(() => {
+  useIsomorphicEffect(() => {
     if (!groupContext || !withCursorMask || !isActive) {
       return;
     }
@@ -548,16 +551,16 @@ export const Mask = factory<MaskFactory>((_props) => {
     const box = element.getBoundingClientRect();
     const left = box.left - rect.left;
     const top = box.top - rect.top;
-    const isOver = (x: number, y: number) =>
+    const isOver = ({ x, y }: MaskPoint) =>
       x >= left && x <= left + box.width && y >= top && y <= top + box.height;
-    const at = lightTargetRef.current ?? { x: rect.width / 2, y: rect.height / 2 };
-    // A field focused by a click has the pointer on it, and the light at its offset.
-    const pointer = insideRef.current;
+    const middle = { x: rect.width / 2, y: rect.height / 2 };
+    // A field focused by a press has the light already, at the offset from the pointer.
     const isLit =
-      isOver(at.x, at.y) ||
-      (pointer && isOver(pointer.clientX - rect.left, pointer.clientY - rect.top));
+      isOver(lightTargetRef.current ?? middle) ||
+      (pointerAtRef.current && isOver(pointerAtRef.current));
 
     if (!isLit && isFocusVisible(element)) {
+      pointerAtRef.current = null;
       moveLight(rect, left + box.width / 2, top + box.height / 2);
     }
   };
@@ -568,8 +571,10 @@ export const Mask = factory<MaskFactory>((_props) => {
   useIsomorphicEffect(() => {
     if (active && wasActiveRef.current === false) {
       jumpLight(null);
-      if (withCursorMask && insideRef.current) {
-        updateFromClientPoint(insideRef.current.clientX, insideRef.current.clientY);
+      pointerAtRef.current = null;
+      const pointer = groupContext?.pointerInside ? groupContext : insideRef.current;
+      if (withCursorMask && pointer) {
+        updateFromClientPoint(pointer.clientX, pointer.clientY);
       }
       lightFocusedElement(document.activeElement);
     }
@@ -626,6 +631,8 @@ export const Mask = factory<MaskFactory>((_props) => {
   const computedStart = hasFeather ? 100 - (featherPercent ?? 0) : (maskTransparencyStart ?? 0);
   const computedEnd = hasFeather ? 100 : (maskTransparencyEnd ?? 100);
 
+  // The radius comes from the variables of MaskMediaVariables, which may start from a
+  // breakpoint: before it, the default one (240 px).
   let smoothingStyle: CSSProperties | undefined;
 
   if (maskSmoothing && hasGradient) {
@@ -633,8 +640,8 @@ export const Mask = factory<MaskFactory>((_props) => {
 
     if (variant === 'linear') {
       // For linear, solidSize and fadeSize match the CSS calc logic
-      const solidSize = `calc(var(--mask-linear-radius) * ${computedStart / 100})`;
-      const fadeSize = `calc(var(--mask-linear-radius) * ${computedEnd / 100})`;
+      const solidSize = `calc(var(--mask-linear-radius, 15rem) * ${computedStart / 100})`;
+      const fadeSize = `calc(var(--mask-linear-radius, 15rem) * ${computedEnd / 100})`;
 
       gradientValue = generateSmoothedLinearGradient({
         angle: angleValue,
@@ -646,8 +653,8 @@ export const Mask = factory<MaskFactory>((_props) => {
     } else {
       gradientValue = generateSmoothedRadialGradient({
         shape: 'ellipse',
-        radiusX: 'var(--mask-radial-radius-x)',
-        radiusY: 'var(--mask-radial-radius-y)',
+        radiusX: 'var(--mask-radial-radius-x, 15rem)',
+        radiusY: 'var(--mask-radial-radius-y, 15rem)',
         x: positionX,
         y: positionY,
         start: computedStart,

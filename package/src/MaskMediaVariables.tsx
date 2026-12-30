@@ -63,11 +63,12 @@ export function MaskMediaVariables({
         acc[breakpoint]['--mask-linear-radius'] = radiusAtBp;
       }
 
-      if (radiusXAtBp || radiusAtBp) {
+      // A radius of its own on one axis is not for the common one to change
+      if (radiusXAtBp || (radiusAtBp && !baseRadiusXValue)) {
         acc[breakpoint]['--mask-radial-radius-x'] = radiusXAtBp ?? radiusAtBp!;
       }
 
-      if (radiusYAtBp || radiusAtBp) {
+      if (radiusYAtBp || (radiusAtBp && !baseRadiusYValue)) {
         acc[breakpoint]['--mask-radial-radius-y'] = radiusYAtBp ?? radiusAtBp!;
       }
 
