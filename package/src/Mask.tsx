@@ -338,8 +338,8 @@ export const Mask = factory<MaskFactory>((_props) => {
 
   const { glideTo: glideLight, jumpTo: jumpLight, targetRef: lightTargetRef } = light;
   const { glideTo: glideSpot } = spot;
-  // Where the pointer was when it sent the light where it is; `null` when it did not.
-  const pointerAtRef = useRef<MaskPoint | null>(null);
+  // Where the mask was pressed, until the focus that a press may bring.
+  const pressedAtRef = useRef<ClientPoint | null>(null);
 
   useEffect(() => {
     glideSpot({ x: maskX ?? 50, y: maskY ?? 50 });
@@ -431,7 +431,6 @@ export const Mask = factory<MaskFactory>((_props) => {
         return;
       }
 
-      pointerAtRef.current = { x: clientX - rect.left, y: clientY - rect.top };
       const rawX = clientX - rect.left + (cursorOffsetX ?? 0);
       const rawY = clientY - rect.top + (cursorOffsetY ?? 0);
 
@@ -555,12 +554,13 @@ export const Mask = factory<MaskFactory>((_props) => {
       x >= left && x <= left + box.width && y >= top && y <= top + box.height;
     const middle = { x: rect.width / 2, y: rect.height / 2 };
     // A field focused by a press has the light already, at the offset from the pointer.
+    const pressed = pressedAtRef.current;
+    pressedAtRef.current = null;
     const isLit =
       isOver(lightTargetRef.current ?? middle) ||
-      (pointerAtRef.current && isOver(pointerAtRef.current));
+      (pressed && isOver({ x: pressed.clientX - rect.left, y: pressed.clientY - rect.top }));
 
     if (!isLit && isFocusVisible(element)) {
-      pointerAtRef.current = null;
       moveLight(rect, left + box.width / 2, top + box.height / 2);
     }
   };
@@ -571,7 +571,6 @@ export const Mask = factory<MaskFactory>((_props) => {
   useIsomorphicEffect(() => {
     if (active && wasActiveRef.current === false) {
       jumpLight(null);
-      pointerAtRef.current = null;
       const pointer = groupContext?.pointerInside ? groupContext : insideRef.current;
       if (withCursorMask && pointer) {
         updateFromClientPoint(pointer.clientX, pointer.clientY);
@@ -713,8 +712,16 @@ export const Mask = factory<MaskFactory>((_props) => {
         data-with-cursor={withCursorMask}
         {...insideHandlers}
         // A press comes before the activation it causes, by `hover` or by `focus`.
-        onPointerDown={(event) => followPoint(event, true)}
-        onPointerMove={(event) => followPoint(event, isActive)}
+        onPointerDown={(event) => {
+          pressedAtRef.current = { clientX: event.clientX, clientY: event.clientY };
+          followPoint(event, true);
+        }}
+        onPointerMove={(event) => {
+          if (!event.buttons) {
+            pressedAtRef.current = null;
+          }
+          followPoint(event, isActive);
+        }}
         onTouchMove={(event) => followPoint(event.touches[0], isActive)}
         onFocus={handleFocus}
         onBlur={handleBlur}

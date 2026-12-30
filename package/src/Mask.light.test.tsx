@@ -412,6 +412,41 @@ describe('Mask light: focus', () => {
     expect(at()).toEqual(['415px', '210px']);
   });
 
+  it('goes to the element under a pointer that has not pressed it', () => {
+    const { at, root, container } = setup({
+      withCursorMask: true,
+      animation: 'none',
+      cursorOffsetY: -60,
+      children: link,
+    });
+    fireEvent.pointerEnter(root, point(415, 270));
+    fireEvent.pointerMove(root, point(415, 270));
+    expect(at()).toEqual(['415px', '210px']);
+    focus('far', container);
+    expect(at()).toEqual(['415px', '270px']);
+  });
+
+  it('goes to the element under a pointer whose light went back to the middle', () => {
+    let resize = () => {};
+    const observer = jest.spyOn(window, 'ResizeObserver').mockImplementation((callback) => {
+      resize = () => act(() => callback([], {} as ResizeObserver));
+      return { observe() {}, unobserve() {}, disconnect() {} };
+    });
+    const { at, root, container } = setup({
+      withCursorMask: true,
+      animation: 'none',
+      recenterOnResize: true,
+      children: link,
+    });
+    fireEvent.pointerEnter(root, point(415, 270));
+    fireEvent.pointerMove(root, point(415, 270));
+    resize();
+    expect(at()).toEqual(['50%', '50%']);
+    focus('far', container);
+    expect(at()).toEqual(['415px', '270px']);
+    observer.mockRestore();
+  });
+
   it('comes back to an element with a pointer at rest on it', () => {
     const { at, root, container } = setup({
       withCursorMask: true,

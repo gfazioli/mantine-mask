@@ -41,14 +41,13 @@ export function usePointerInside(options: UsePointerInsideOptions) {
   // On the element touched: it hears the end of the stroke even if it is gone from the page.
   const onTouchStart = ({ target, currentTarget }: React.TouchEvent) => {
     const onLift = (event: Event) => {
-      const { touches } = event as TouchEvent;
-      if (Array.from(touches).some((touch) => currentTarget.contains(touch.target as Node))) {
-        return; // another finger is still here
+      const fingers = Array.from((event as TouchEvent).touches);
+      if (!fingers.some((finger) => finger.target === target)) {
+        target.removeEventListener('touchend', onLift);
+        target.removeEventListener('touchcancel', onLift);
       }
-
-      target.removeEventListener('touchend', onLift);
-      target.removeEventListener('touchcancel', onLift);
-      if (touchingRef.current) {
+      const isStillHere = fingers.some((finger) => currentTarget.contains(finger.target as Node));
+      if (touchingRef.current && !isStillHere) {
         touchingRef.current = false;
         leave();
       }
